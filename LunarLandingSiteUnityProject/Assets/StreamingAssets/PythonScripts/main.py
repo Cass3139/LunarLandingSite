@@ -5,15 +5,18 @@ References :
     https://pgda.gsfc.nasa.gov/data/LOLA_5mpp/
 """
 
+#Pyinstaller command : pyinstaller --onefile --collect-all rasterio main.py
+
 from skyfield.api import PlanetaryConstants, load
 import numpy as np
 import rasterio
-import csv
 import os
 import sys
+import json
+
 
 DATA_PATH = sys.argv[1]
-PATH_TO_CSV = sys.argv[2]
+PATH_TO_JSON = sys.argv[2]
 
 
 STEF_BOLT_CST = 5.670367E-8       #Stefan-Boltzmann constant, W/(m^2k^4)
@@ -36,16 +39,18 @@ earth_data = eph['earth']
 
 
 def main():   
-    with open(PATH_TO_CSV, "r", encoding="UTF-8", newline="") as csvfile:
-        data = csv.DictReader(csvfile)    
-        for row in data:
-            site_file = row["site_file"]
-            lat = float(row["lat"])
-            lon = float(row["lon"])
-            year = int(row["year"])
-            month = int(row["month"])
-            day = int(row["day"])
-            hour = int(row["hour"])
+    
+    #read data from Json
+    with open(PATH_TO_JSON, "r", encoding="UTF-8", newline="") as file:
+        data = json.load(file)
+        
+        site_file = data["site_file"]
+        lat = float(data["lat"])
+        lon = float(data["lon"])
+        year = int(data["year"])
+        month = int(data["month"])
+        day = int(data["day"])
+        hour = int(data["hour"])
 
 
     timescale = create_timescale(year, month, day, hour)
@@ -57,11 +62,13 @@ def main():
 
     topology_score = find_topology_score(site_file)
 
+    #writes the data to json
+    with open(PATH_TO_JSON, "w", encoding="UTF-8", newline="") as jsonfile:
 
-    with open(PATH_TO_CSV, "w", encoding="UTF-8", newline="") as csvfile:
-        writer = csv.writer(csvfile)
-        writer.writerow(["site_file", "lat", "lon", "year" , "month", "day", "hour", "light_score", "topology_score", "comms_status"])
-        writer.writerows([[site_file, lat, lon, year, month, day, hour, light_score, topology_score, comms_status]])
+        data_dict = {"light_score":light_score, "topology_score":topology_score, "comms_status":comms_status, "sun_elevation_angle":sun_elevation}
+        
+        text = json.dumps(data_dict, sort_keys=True)
+        jsonfile.write(text)
 
 
 
@@ -160,7 +167,6 @@ def get_slope(site_file):
     path = os.path.join(DATA_PATH, site_file)
     with rasterio.open(path) as dataset:
         mask = dataset.read(1)
-        print(dataset.transform)
         slope = np.sum(np.abs(np.array(mask))) / (dataset.width * dataset.height)
     return slope
 

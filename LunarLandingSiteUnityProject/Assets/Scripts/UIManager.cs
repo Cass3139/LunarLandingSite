@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.IO;
-using CSVToolKit;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,6 +8,7 @@ using System;
 using System.Threading.Tasks;
 using UnityEngine.InputSystem;
 using System.Collections;
+using Newtonsoft.Json;
 
 [Serializable]
 public struct LocationButton
@@ -31,7 +31,7 @@ public class UIManager : MonoBehaviour
     [SerializeField] GameObject tutorialSidebar;
     [SerializeField]  TMP_Text titleText;
 
-    
+
     [Header("Input Fields")]
     [SerializeField] TMP_InputField yearField;
      [SerializeField] TMP_InputField monthField, dayField, hourField;
@@ -55,14 +55,14 @@ public class UIManager : MonoBehaviour
     static string pythonDirectoryPath = Path.Combine(Application.streamingAssetsPath, "PythonScripts"); 
     static string pythonFilePath = Path.Combine(pythonDirectoryPath, "dist","main.exe");
     static string pythonDataPath = Path.Combine(pythonDirectoryPath, "Data");
-    static string pathToCSV =  Path.Combine(pythonDataPath,"scores_data.csv");    
-    
-    string lightScore, topoScore, commsActive;
+    static string pathToJSON =  Path.Combine(pythonDataPath,"calculation_result.json");    
+
+    //Data fields    
+    string lightScore, topoScore, commsActive, sunElevationAngle;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     bool ParseDate(TMP_InputField inputField,string s, int lowerBound, int upperBound)
     {
-        
         if(int.TryParse(s, out int date))
             {
                 if(date >= lowerBound && date <= upperBound)
@@ -76,11 +76,13 @@ public class UIManager : MonoBehaviour
             inputField.text = "INVALID";
             return false;
     }
+
+
+
     void Start()
     {
         // RunPython();
         InitialUISetUp();
-
 
         questionButton.onClick.AddListener(() =>
         {
@@ -160,6 +162,7 @@ public class UIManager : MonoBehaviour
         IS_CALCULATING = false;
 
         UpdateScoresUI();
+        TerrainManager.Instance.UpdateSunPos(float.Parse(sunElevationAngle));
         RemoveBlockingUI();
     } 
 
@@ -225,7 +228,7 @@ public class UIManager : MonoBehaviour
         };
 
         startInfo.ArgumentList.Add(pythonDataPath);
-        startInfo.ArgumentList.Add(pathToCSV);
+        startInfo.ArgumentList.Add(pathToJSON);
 
         var process = new Process { StartInfo = startInfo };
 
@@ -255,24 +258,41 @@ public class UIManager : MonoBehaviour
 
     private async Task WritePython()
     {
-        string header = 
-        "site_file,lat,lon,year,month,day,hour,light_score,topology_score,comms_status\n";
+        print("WRITTTE!");
+        if(TerrainManager.currentLandingSiteData == null)
+        {
+            TerrainManager.Instance.ChangeTerrain(locationButtons[0].landingSiteData);
+            UnityEngine.Debug.LogError("Current landing site is not set, landing site data 0");
 
+        }
         LandingSite currentLandingSite = TerrainManager.currentLandingSiteData.landingSite;
-        string stringData = 
-        $"{currentLandingSite.slopeFile},{currentLandingSite.lat},{currentLandingSite.lon},{year},{month},{day},{hour},0,0,False";
-        string output = header + stringData;
-        string path = pathToCSV;
-        File.WriteAllText(path, output);
+
+
+
+        Dictionary<string, string> dataDict = new()
+        {
+            {"site_file", currentLandingSite.slopeFile}, {"lat",currentLandingSite.lat},  {"lon",currentLandingSite.lon}, 
+            {"year",year}, {"month",month}, {"day",day}, {"hour",hour}
+        };
+
+        string text = JsonConvert.SerializeObject(dataDict);
+        // print(text);
+        File.WriteAllText(pathToJSON, text);
     }
 
     private async Task ReadPython()
     {
-        //Launch python script
-        List<List<string>> data = CSVParser.Instance.ReadData(pythonDataPath, "scores_data.csv");
-        lightScore = data[1][7];
-        topoScore = data[1][8];
-        commsActive = data[1][9];
-    }
+        //data_dict = {"site_file":site_file, "lat":lat, "lon":lon, "year":year, "month":month, "day":day, "hour":hour,
+        //        "light_score":light_score, "topology_score":topology_score, "comms_status":comms_status, "sun_elevation_angle":sun_elevation}
 
+        print("REEAD");
+        string text = File.ReadAllText(pathToJSON);
+        Dictionary<string, string> dataDict = JsonConvert.DeserializeObject<Dictionary<string, string>>(text);
+        print("Hello???");
+        lightScore =  dataDict["light_score"];
+        topoScore = dataDict["topology_score"];
+        commsActive = dataDict["comms_status"];
+        sunElevationAngle = dataDict["sun_elevation_angle"];
+        print($"Sun Elevation : {sunElevationAngle}");
+    }
 }

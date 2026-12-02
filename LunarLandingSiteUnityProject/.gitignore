@@ -146,3 +146,8 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+
+#User specific runtime data
+/[Aa]ssets/[Ss]treamingAssets/PythonScripts/Data/
+
