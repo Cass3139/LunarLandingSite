@@ -1,0 +1,4 @@
+*
+!.gitignore
+!fake_dates.py
+!main.py
