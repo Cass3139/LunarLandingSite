@@ -6,14 +6,18 @@ References :
 """
 
 #Pyinstaller command : pyinstaller --onefile --collect-all rasterio main.py
-#Testing folder start command : python main.py Data/ Data\calculation_result.json     
+#Testing folder start command : python main.py Data\ Data\calculation_result.json     
 
+import skyfield
 from skyfield.api import PlanetaryConstants, load
+
 import numpy as np
 import rasterio
 import os
 import sys
 import json
+
+import skyfield.units
 
 
 SLOPE_DATA_PATH = sys.argv[1]
@@ -34,9 +38,11 @@ topology_weight = 0.4
 
 #Loading all the ephemerid of all the bodies 
 eph = load('de421.bsp') 
-sun_data = eph['sun']
-moon_data = eph['moon']
-earth_data = eph['earth']
+sun = eph['sun']
+moon = eph['moon']
+earth = eph['earth']
+
+PLANETARY_CONSTANTS = PlanetaryConstants()
 
 
 def main():   
@@ -54,19 +60,27 @@ def main():
         hour = int(data["hour"])
 
 
-    timescale = create_timescale(year, month, day, hour)
-    
-    moon_frame = build_moon_frame()
+    choosen_time = create_timescale(year, month, day, hour)
+    moon_frame, landing_site = build_frames(lat, lon) 
 
-    sun_elevation, light_score, irradiance, max_irradiance = find_solar_info(moon_frame, timescale, lat, lon)
-    comms_status = check_comms(moon_frame, timescale, lat, lon)
 
+    sun_elevation, light_score, irradiance, max_irradiance = find_solar_info(moon_frame, choosen_time, lat, lon)
+
+    sun_altitude, sun_azimuth, distance = get_apparent_position(sun, choosen_time, landing_site, lat, lon) #get apparent sun positon in the sky (and distance in AU)
+
+    comms_status = check_comms(moon_frame, choosen_time, lat, lon)
     topology_score = find_topology_score(site_file)
 
     #writes the data to json
     with open(PATH_TO_JSON, "w", encoding="UTF-8", newline="") as jsonfile:
 
-        data_dict = {"light_score":light_score, "topology_score":topology_score, "comms_status":comms_status, "sun_elevation_angle":sun_elevation}
+        data_dict = {
+            "light_score":light_score, 
+            "topology_score":topology_score, 
+            "comms_status":comms_status, 
+            "sun_elevation_angle":sun_altitude, 
+            "sun_azimuth":sun_azimuth
+        }
         
         text = json.dumps(data_dict, sort_keys=True)
         jsonfile.write(text)
@@ -79,20 +93,22 @@ def create_timescale(year=2026, month=1, day=1, hour=0):     #Create timescale (
 
 
 
-def build_moon_frame():
-    PLANETARY_CONSTANTS = PlanetaryConstants()
+def build_frames(lat, lon): # build frame for moon and position object for the landing site
+    
     PLANETARY_CONSTANTS.read_text(load('moon_080317.tf'))                   #Lunar frame specifications
     PLANETARY_CONSTANTS.read_text(load('pck00008.tpc'))                     #Orientation constants and radii of celestial bodies
     PLANETARY_CONSTANTS.read_binary(load('moon_pa_de421_1900-2050.bpc'))    #Same information, but binary
-    
-    return PLANETARY_CONSTANTS.build_frame_named('MOON_PA_DE421')           #Build a frame for the moon using these constants
+    moon_frame = PLANETARY_CONSTANTS.build_frame_named('MOON_ME_DE421')     #Build a frame for the moon
+    landing_site = moon + PLANETARY_CONSTANTS.build_latlon_degrees(moon_frame, lat, lon) # build landing site frame 
+
+    return moon_frame, landing_site
 
 
 
 def find_libration_coord(moon_frame, target_body_data, timescale):
 
     #Sub-solar coordinates using the geometric difference between the Sun and the Moon
-    apparent_body = (target_body_data - moon_data).at(timescale)
+    apparent_body = (target_body_data - moon).at(timescale)
     latitude, longitude, distance_au = apparent_body.frame_latlon(moon_frame)
 
     #Conversions to degrees and meters
@@ -127,10 +143,10 @@ def calculate_irradiance(sin_elevation, moon_sun_distance_m):
 def find_solar_info(moon_frame, timescale, lat, lon):
     MAX_SIN = 1
 
-    sub_sol_coordinates = find_libration_coord(moon_frame, sun_data, timescale) #Subsolar coordinates
+    sub_sol_coordinates = find_libration_coord(moon_frame, sun, timescale) #Subsolar coordinates
     latz_deg, longz_deg, moon_sun_distance_m = sub_sol_coordinates
     
-    sub_sol_coordinates_solstice = find_libration_coord(moon_frame, sun_data, create_timescale(2026, 11, 21, 21)) #Solstice 2026
+    sub_sol_coordinates_solstice = find_libration_coord(moon_frame, sun, create_timescale(2026, 11, 21, 21)) #Solstice 2026
     
     sun_elevation, sin_sun_elevation = calculate_elevation_angle(lat, lon, latz_deg, longz_deg)
     irradiance = calculate_irradiance(sin_sun_elevation, moon_sun_distance_m)
@@ -140,10 +156,16 @@ def find_solar_info(moon_frame, timescale, lat, lon):
 
     return sun_elevation, light_score, irradiance, max_irradiance
 
+def get_apparent_position(target, time, position_object, lat, lon): #get altitude (elevation), azimute and distance of target object from a position
+    apparent = position_object.at(time).observe(sun).apparent()
+    alt, az, distance = apparent.altaz() 
+    return alt.degrees, az.degrees, distance
+
+
 
 def check_comms(moon_frame, timescale, lat, lon):
 
-    earth_libration_coordinates = find_libration_coord(moon_frame, earth_data, timescale) #Subsolar coordinates
+    earth_libration_coordinates = find_libration_coord(moon_frame, earth, timescale) #Subsolar coordinates
     latz_deg, longz_deg, moon_earth_distance_m = earth_libration_coordinates
         
     earth_elevation, sin_earth_elevation = calculate_elevation_angle(lat, lon, latz_deg, longz_deg)

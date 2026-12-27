@@ -58,7 +58,7 @@ public class UIManager : MonoBehaviour
     static string pathToJSON =  Path.Combine(pythonDataPath,"calculation_result.json");    
 
     //Data fields    
-    string lightScore, topoScore, commsActive, sunElevationAngle;
+    string lightScore, topoScore, commsActive, sunElevationAngle, sunAzimuth;
 
     // Start is called once before the first execution of Update after the MonoBehaviour is created
     bool ParseDate(TMP_InputField inputField,string s, int lowerBound, int upperBound)
@@ -162,7 +162,7 @@ public class UIManager : MonoBehaviour
         IS_CALCULATING = false;
 
         UpdateScoresUI();
-        TerrainManager.Instance.UpdateSunPos(float.Parse(sunElevationAngle));
+        TerrainManager.Instance.UpdateSunPos(float.Parse(sunElevationAngle), float.Parse(sunAzimuth));
         RemoveBlockingUI();
     } 
 
@@ -285,14 +285,14 @@ public class UIManager : MonoBehaviour
         //data_dict = {"site_file":site_file, "lat":lat, "lon":lon, "year":year, "month":month, "day":day, "hour":hour,
         //        "light_score":light_score, "topology_score":topology_score, "comms_status":comms_status, "sun_elevation_angle":sun_elevation}
 
-        print("REEAD");
+        // print("REEAD");
         string text = File.ReadAllText(pathToJSON);
         Dictionary<string, string> dataDict = JsonConvert.DeserializeObject<Dictionary<string, string>>(text);
-        print("Hello???");
         lightScore =  dataDict["light_score"];
         topoScore = dataDict["topology_score"];
         commsActive = dataDict["comms_status"];
         sunElevationAngle = dataDict["sun_elevation_angle"];
-        print($"Sun Elevation : {sunElevationAngle}");
+        sunAzimuth = dataDict["sun_azimuth"];
+        print($"Sun Elevation : {sunElevationAngle} | {sunAzimuth}");
     }
 }

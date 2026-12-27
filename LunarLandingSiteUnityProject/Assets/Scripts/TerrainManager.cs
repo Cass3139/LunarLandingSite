@@ -20,9 +20,9 @@ public class TerrainManager : MonoBehaviour
         mainTerrain.GetComponent<TerrainCollider>().terrainData = landingSiteData.landingSite.terrainData;
     }
 
-    public void UpdateSunPos(float sunElevationAngle)
+    public void UpdateSunPos(float sunElevationAngle, float sunAzimuth)
     {
-        sun.rotation = Quaternion.Euler(sunElevationAngle, 0, 0);
+        sun.rotation = Quaternion.Euler(sunElevationAngle, sunAzimuth, 0);
     }
 }
 
